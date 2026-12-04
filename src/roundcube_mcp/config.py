@@ -129,6 +129,11 @@ class Settings:
             raise ValueError("IMAP_HOST and SMTP_HOST are required.")
         if not self.mail_from:
             raise ValueError("MAIL_FROM could not be resolved from MAIL_USERNAME.")
+        if self.mail_from.lower() != self.mail_username.lower():
+            raise ValueError(
+                "MAIL_FROM must match MAIL_USERNAME in this version; arbitrary sender "
+                "identities are not allowed."
+            )
 
     def validate_http(self) -> None:
         self.validate_mailbox()
