@@ -100,11 +100,14 @@ def search_emails(
     read_only: bool = False,
     flagged_only: bool = False,
     message_id: str = "",
+    has_attachments: bool | None = None,
     limit: int = 25,
+    scan_limit: int = 500,
 ) -> dict[str, Any]:
-    """Search a folder by sender, recipient, subject, body text, dates, flags or Message-ID.
+    """Search by sender, recipient, subject, text, dates, flags, Message-ID or attachment presence.
 
     Dates must be YYYY-MM-DD. Search results return IMAP UIDs, not unstable sequence numbers.
+    Attachment-presence searches inspect at most scan_limit recent candidate messages.
     """
     _, imap, _ = services()
     return imap.search_emails(
@@ -119,7 +122,9 @@ def search_emails(
         read_only=read_only,
         flagged_only=flagged_only,
         message_id=message_id,
+        has_attachments=has_attachments,
         limit=limit,
+        scan_limit=scan_limit,
     )
 
 
