@@ -205,13 +205,18 @@ class SMTPService:
         if not to:
             raise ValueError("The original message has no usable Reply-To or From address.")
         original_subject = headers.get("subject", "").strip()
-        subject = original_subject if original_subject.lower().startswith("re:") else f"Re: {original_subject}"
+        subject = (
+            original_subject
+            if original_subject.lower().startswith("re:")
+            else f"Re: {original_subject}"
+        )
         original_message_id = headers.get("message_id", "").strip()
         old_references = headers.get("references", "").strip()
         references = " ".join(value for value in (old_references, original_message_id) if value)
         quoted_body = original.get("text_body", "")
         body = text_body.rstrip() + "\n\n" + (
-            "On the original message:\n" + "\n".join("> " + line for line in quoted_body.splitlines())
+            "On the original message:\n"
+            + "\n".join("> " + line for line in quoted_body.splitlines())
         )
         message = self._build(
             to=to,
