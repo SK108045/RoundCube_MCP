@@ -110,6 +110,11 @@ class IMAPService:
                 return folder["name"]
         return fallback
 
+    def find_special_folder(self, flag: str, fallback: str) -> str:
+        """Resolve an IMAP special-use folder, falling back to configured name."""
+        with self.connection() as client:
+            return self._find_special(client, flag, fallback)
+
     def get_mailbox_status(self) -> dict[str, Any]:
         with self.connection() as client:
             folders = self._list_folders(client)
