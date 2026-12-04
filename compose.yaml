@@ -1,0 +1,20 @@
+services:
+  roundcube-mcp:
+    build: .
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      MCP_TRANSPORT: streamable-http
+      MCP_HOST: 0.0.0.0
+      MCP_PORT: 8000
+      STATE_DB_PATH: /app/data/roundcube_mcp.sqlite3
+    volumes:
+      - roundcube_mcp_data:/app/data
+    expose:
+      - "8000"
+    # Put this service behind an HTTPS reverse proxy.
+    # Do not publish port 8000 directly to the public internet.
+
+volumes:
+  roundcube_mcp_data:
