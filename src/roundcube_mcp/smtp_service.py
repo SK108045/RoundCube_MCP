@@ -58,7 +58,7 @@ class SMTPService:
         )
 
     def _append_sent_copy(self, message: EmailMessage) -> None:
-        sent_folder = self.imap.find_special_folder(r"\\Sent", self.settings.sent_folder)
+        sent_folder = self.imap.find_special_folder(r"\Sent", self.settings.sent_folder)
         with self.imap.connection() as client:
             status, data = client.append(
                 sent_folder,
@@ -266,7 +266,7 @@ class SMTPService:
             to=to, cc=cc, bcc=bcc, reply_to=reply_to, subject=subject,
             text_body=text_body, html_body=html_body, attachments=attachments,
         )
-        drafts_folder = self.imap.find_special_folder(r"\\Drafts", self.settings.drafts_folder)
+        drafts_folder = self.imap.find_special_folder(r"\Drafts", self.settings.drafts_folder)
         with self.imap.connection() as client:
             status, data = client.append(
                 drafts_folder,
