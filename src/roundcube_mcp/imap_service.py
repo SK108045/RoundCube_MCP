@@ -172,8 +172,7 @@ class IMAPService:
             raw, flags, size = self._fetch(client, uid, headers_only=True)
         parsed = parse_message(raw)
         return {"folder": folder, "uid": self._uid(uid), "flags": flags,
-                "size_bytes": size, "headers": parsed["headers"],
-                "attachments": parsed["attachments"]}
+                "size_bytes": size, "headers": parsed["headers"]}
 
     def read_email(self, folder: str, uid: str, mark_as_read: bool = False) -> dict[str, Any]:
         uid = self._uid(uid)
@@ -247,7 +246,7 @@ class IMAPService:
                     else:
                         # Fetch size and headers first. Do not download unusually large
                         # messages merely to inspect their MIME attachment structure.
-                        header_raw, flags, size = self._fetch(client, uid, headers_only=True)
+                        _, flags, size = self._fetch(client, uid, headers_only=True)
                         if size > self.settings.max_message_bytes:
                             scanned += 1
                             continue
@@ -262,7 +261,8 @@ class IMAPService:
                         "folder": folder, "uid": uid, "flags": flags, "size_bytes": size,
                         "from": h["from"], "to": h["to"], "cc": h["cc"],
                         "subject": h["subject"], "date": h["date"],
-                        "message_id": h["message_id"], "has_attachments": found_attachments,
+                        "message_id": h["message_id"],
+                        "has_attachments": found_attachments if has_attachments is not None else None,
                     })
                 except Exception:
                     scanned += 1
