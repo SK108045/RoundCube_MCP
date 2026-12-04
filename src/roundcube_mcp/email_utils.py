@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import base64
+import binascii
 import re
 from email import policy
 from email.header import decode_header, make_header
-from email.message import EmailMessage, Message
+from email.message import EmailMessage
 from email.parser import BytesParser
 from email.utils import formataddr, getaddresses, make_msgid, parseaddr
 from pathlib import PurePath
@@ -205,6 +206,8 @@ def build_message(
         message["To"] = ", ".join(to)
     if cc:
         message["Cc"] = ", ".join(cc)
+    if bcc:
+        message["Bcc"] = ", ".join(bcc)
     if reply_to:
         message["Reply-To"] = validate_email_address(reply_to)
     message["Subject"] = subject
@@ -226,7 +229,7 @@ def build_message(
             raise ValueError(f"Attachment {filename!r} has no Base64 content.")
         try:
             data = base64.b64decode(encoded, validate=True)
-        except (ValueError, base64.binascii.Error) as exc:
+        except (ValueError, binascii.Error) as exc:
             raise ValueError(f"Attachment {filename!r} is not valid Base64.") from exc
         total_attachment_bytes += len(data)
         if total_attachment_bytes > max_attachment_bytes:
