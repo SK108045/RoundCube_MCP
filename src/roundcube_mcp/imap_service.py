@@ -183,6 +183,9 @@ class IMAPService:
         uid = self._uid(uid)
         with self.connection() as client:
             self._select(client, folder, readonly=not mark_as_read)
+            _, _, header_size = self._fetch(client, uid, headers_only=True)
+            if header_size > self.settings.max_message_bytes:
+                raise ValueError("Message exceeds MAIL_MAX_MESSAGE_BYTES; use read_email_headers instead.")
             raw, flags, size = self._fetch(client, uid)
             if mark_as_read and "\\Seen" not in flags:
                 status, data = client.uid("STORE", uid, "+FLAGS.SILENT", r"(\Seen)")
@@ -415,6 +418,9 @@ class IMAPService:
             raise ValueError("part_index must be positive.")
         with self.connection() as client:
             self._select(client, folder)
+            _, _, header_size = self._fetch(client, uid, headers_only=True)
+            if header_size > self.settings.max_message_bytes:
+                raise ValueError("Message exceeds MAIL_MAX_MESSAGE_BYTES; attachment download refused.")
             raw, _, size = self._fetch(client, uid)
         if size > self.settings.max_message_bytes:
             raise ValueError("Message exceeds MAIL_MAX_MESSAGE_BYTES.")
