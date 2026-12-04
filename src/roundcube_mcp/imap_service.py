@@ -163,7 +163,11 @@ class IMAPService:
 
     def _fetch(self, client: imaplib.IMAP4, uid: str, headers_only: bool = False):
         uid = self._uid(uid)
-        query = "(UID FLAGS RFC822.SIZE BODY.PEEK[HEADER])" if headers_only else "(UID FLAGS RFC822.SIZE BODY.PEEK[])"
+        query = (
+            "(UID FLAGS RFC822.SIZE BODY.PEEK[HEADER])"
+            if headers_only
+            else "(UID FLAGS RFC822.SIZE BODY.PEEK[])"
+        )
         status, data = client.uid("FETCH", uid, query)
         self._check(status, data, "FETCH")
         metadata, raw = self._fetch_bytes(data)
@@ -185,7 +189,9 @@ class IMAPService:
             self._select(client, folder, readonly=not mark_as_read)
             _, _, header_size = self._fetch(client, uid, headers_only=True)
             if header_size > self.settings.max_message_bytes:
-                raise ValueError("Message exceeds MAIL_MAX_MESSAGE_BYTES; use read_email_headers instead.")
+                raise ValueError(
+                    "Message exceeds MAIL_MAX_MESSAGE_BYTES; use read_email_headers instead."
+                )
             raw, flags, size = self._fetch(client, uid)
             if mark_as_read and "\\Seen" not in flags:
                 status, data = client.uid("STORE", uid, "+FLAGS.SILENT", r"(\Seen)")
@@ -270,7 +276,9 @@ class IMAPService:
                         "from": h["from"], "to": h["to"], "cc": h["cc"],
                         "subject": h["subject"], "date": h["date"],
                         "message_id": h["message_id"],
-                        "has_attachments": found_attachments if has_attachments is not None else None,
+                        "has_attachments": (
+                            found_attachments if has_attachments is not None else None
+                        ),
                     })
                 except Exception:
                     scanned += 1
@@ -330,8 +338,13 @@ class IMAPService:
         folder = self._folder(folder)
         if not confirmed:
             raise ValueError("Set confirmed=true to delete a folder.")
-        protected = {"inbox", self.settings.sent_folder.lower(), self.settings.drafts_folder.lower(),
-                     self.settings.trash_folder.lower(), self.settings.junk_folder.lower()}
+        protected = {
+            "inbox",
+            self.settings.sent_folder.lower(),
+            self.settings.drafts_folder.lower(),
+            self.settings.trash_folder.lower(),
+            self.settings.junk_folder.lower(),
+        }
         if folder.lower() in protected:
             raise ValueError("Refusing to delete a protected system folder.")
         with self.connection() as client:
@@ -367,7 +380,9 @@ class IMAPService:
                 self._check(status, data, "UID EXPUNGE")
                 method = "UID COPY + UID EXPUNGE"
             else:
-                raise RuntimeError("Server lacks UID MOVE and UIDPLUS; move refused to protect other messages.")
+                raise RuntimeError(
+                    "Server lacks UID MOVE and UIDPLUS; move refused to protect other messages."
+                )
         return {"success": True, "uid": uid, "from_folder": folder,
                 "to_folder": destination, "method": method}
 
@@ -420,7 +435,9 @@ class IMAPService:
             self._select(client, folder)
             _, _, header_size = self._fetch(client, uid, headers_only=True)
             if header_size > self.settings.max_message_bytes:
-                raise ValueError("Message exceeds MAIL_MAX_MESSAGE_BYTES; attachment download refused.")
+                raise ValueError(
+                    "Message exceeds MAIL_MAX_MESSAGE_BYTES; attachment download refused."
+                )
             raw, _, size = self._fetch(client, uid)
         if size > self.settings.max_message_bytes:
             raise ValueError("Message exceeds MAIL_MAX_MESSAGE_BYTES.")
@@ -461,7 +478,9 @@ class IMAPService:
                     for ref in list(related)[:20]:
                         for header in ("Message-ID", "In-Reply-To", "References"):
                             try:
-                                found = self._search_header(client, folder_info["name"], header, ref)
+                                found = self._search_header(
+                                    client, folder_info["name"], header, ref
+                                )
                                 candidates.update((folder_info["name"], value) for value in found)
                             except Exception:
                                 continue
