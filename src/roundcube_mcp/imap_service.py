@@ -191,10 +191,13 @@ class IMAPService:
                       subject: str = "", query: str = "", since: str = "", before: str = "",
                       unread_only: bool = False, read_only: bool = False,
                       flagged_only: bool = False, message_id: str = "",
-                      limit: int | None = None) -> dict[str, Any]:
+                      has_attachments: bool | None = None, limit: int | None = None,
+                      scan_limit: int = 500) -> dict[str, Any]:
         actual_limit = limit or self.settings.default_search_limit
         if not 1 <= actual_limit <= 100:
             raise ValueError("limit must be between 1 and 100.")
+        if not 1 <= scan_limit <= 1000:
+            raise ValueError("scan_limit must be between 1 and 1000.")
         if unread_only and read_only:
             raise ValueError("unread_only and read_only cannot both be true.")
         criteria: list[str] = ["ALL"]
@@ -227,23 +230,53 @@ class IMAPService:
             status, data = client.uid("SEARCH", None, *criteria)
             self._check(status, data, "SEARCH")
             uids = (data[0] or b"").decode("ascii", "ignore").split() if data else []
-            selected = list(reversed(uids[-actual_limit:]))
+            candidates = list(reversed(uids))
+            if has_attachments is None:
+                selected = candidates[:actual_limit]
+                scan_truncated = len(candidates) > actual_limit
+            else:
+                selected = candidates[:scan_limit]
+                scan_truncated = len(candidates) > scan_limit
             messages = []
+            scanned = 0
             for uid in selected:
                 try:
-                    raw, flags, size = self._fetch(client, uid, headers_only=True)
-                    parsed = parse_message(raw)
+                    if has_attachments is None:
+                        raw, flags, size = self._fetch(client, uid, headers_only=True)
+                        parsed = parse_message(raw)
+                    else:
+                        # Fetch size and headers first. Do not download unusually large
+                        # messages merely to inspect their MIME attachment structure.
+                        header_raw, flags, size = self._fetch(client, uid, headers_only=True)
+                        if size > self.settings.max_message_bytes:
+                            scanned += 1
+                            continue
+                        raw, flags, size = self._fetch(client, uid, headers_only=False)
+                        parsed = parse_message(raw)
+                    scanned += 1
+                    found_attachments = bool(parsed["attachments"])
+                    if has_attachments is not None and found_attachments != has_attachments:
+                        continue
                     h = parsed["headers"]
                     messages.append({
                         "folder": folder, "uid": uid, "flags": flags, "size_bytes": size,
                         "from": h["from"], "to": h["to"], "cc": h["cc"],
                         "subject": h["subject"], "date": h["date"],
-                        "message_id": h["message_id"], "has_attachments": bool(parsed["attachments"]),
+                        "message_id": h["message_id"], "has_attachments": found_attachments,
                     })
                 except Exception:
+                    scanned += 1
                     continue
-            return {"folder": folder, "matched": len(uids), "returned": len(messages),
-                    "limit": actual_limit, "messages": messages}
+            return {
+                "folder": folder,
+                "matched": len(messages) if has_attachments is not None else len(uids),
+                "candidate_count": len(uids),
+                "returned": len(messages),
+                "scanned": scanned,
+                "scan_truncated": scan_truncated,
+                "limit": actual_limit,
+                "messages": messages[:actual_limit],
+            }
 
     def _set_flag(self, folder: str, uid: str, flag: str, action: str) -> dict[str, Any]:
         if flag not in {"\\Seen", "\\Flagged"} or action not in {"+", "-"}:
