@@ -90,7 +90,10 @@ def parse_message(raw: bytes, *, max_body_chars: int = 40000) -> dict[str, Any]:
         "In-Reply-To",
         "References",
     )
-    headers = {name.lower().replace("-", "_"): decode_header_value(str(message.get(name, ""))) for name in header_names}
+    headers = {
+        name.lower().replace("-", "_"): decode_header_value(str(message.get(name, "")))
+        for name in header_names
+    }
 
     def addresses(header_name: str) -> list[dict[str, str]]:
         raw_value = message.get(header_name, "")
