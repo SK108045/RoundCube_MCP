@@ -264,12 +264,16 @@ def send_email(
     reply_to: str | None = None,
     html_body: str | None = None,
     attachments: list[dict[str, str]] | None = None,
+    confirmed: bool = False,
 ) -> dict[str, Any]:
     """Send an email with optional CC, BCC, Reply-To, HTML and Base64 attachments.
 
-    Provide a unique idempotency_key (at least 8 characters). Reusing a completed key
-    returns its previous result; uncertain attempts are not automatically resent.
+    Requires confirmed=true after the user explicitly authorizes this send. Provide a
+    unique idempotency_key (at least 8 characters). Reusing a completed key returns its
+    previous result; uncertain attempts are not automatically resent.
     """
+    if not confirmed:
+        raise PermissionError("Sending is disabled until the user explicitly confirms this email.")
     _, _, smtp = services()
     return smtp.send_email(
         to=to,
@@ -290,8 +294,11 @@ def reply_email(
     uid: str,
     text_body: str,
     idempotency_key: str,
+    confirmed: bool = False,
 ) -> dict[str, Any]:
-    """Reply to the sender of a message and preserve standard conversation headers."""
+    """Reply to a message. Requires confirmed=true after explicit user authorization."""
+    if not confirmed:
+        raise PermissionError("Sending a reply requires explicit user confirmation.")
     _, _, smtp = services()
     return smtp.reply_email(folder, uid, text_body, idempotency_key, reply_all=False)
 
@@ -302,8 +309,11 @@ def reply_all(
     uid: str,
     text_body: str,
     idempotency_key: str,
+    confirmed: bool = False,
 ) -> dict[str, Any]:
-    """Reply to the sender and other original recipients, excluding this mailbox."""
+    """Reply-all to a message. Requires confirmed=true after explicit user authorization."""
+    if not confirmed:
+        raise PermissionError("Sending a reply-all requires explicit user confirmation.")
     _, _, smtp = services()
     return smtp.reply_email(folder, uid, text_body, idempotency_key, reply_all=True)
 
@@ -316,8 +326,11 @@ def forward_email(
     text_body: str,
     idempotency_key: str,
     cc: list[str] | None = None,
+    confirmed: bool = False,
 ) -> dict[str, Any]:
-    """Forward a message body to new recipients. Original attachments are not reattached."""
+    """Forward a message. Requires confirmed=true; original attachments are not reattached."""
+    if not confirmed:
+        raise PermissionError("Forwarding requires explicit user confirmation.")
     _, _, smtp = services()
     return smtp.forward_email(folder, uid, to, text_body, idempotency_key, cc=cc)
 
@@ -395,15 +408,19 @@ def bulk_mark_unread(folder: str, uids: list[str]) -> dict[str, Any]:
 
 
 @mcp.tool()
-def bulk_move_emails(folder: str, uids: list[str], destination: str) -> dict[str, Any]:
-    """Move up to 100 messages and report per-message outcomes."""
+def bulk_move_emails(folder: str, uids: list[str], destination: str, confirmed: bool = False) -> dict[str, Any]:
+    """Move up to 100 messages. Requires explicit confirmed=true."""
+    if not confirmed:
+        raise PermissionError("Bulk moving messages requires explicit user confirmation.")
     _, imap, _ = services()
     return imap.bulk_move(folder, uids, destination)
 
 
 @mcp.tool()
-def bulk_trash_emails(folder: str, uids: list[str]) -> dict[str, Any]:
-    """Move up to 100 messages into Trash; does not permanently delete them."""
+def bulk_trash_emails(folder: str, uids: list[str], confirmed: bool = False) -> dict[str, Any]:
+    """Move up to 100 messages into Trash. Requires explicit confirmed=true."""
+    if not confirmed:
+        raise PermissionError("Bulk trashing messages requires explicit user confirmation.")
     _, imap, _ = services()
     return imap.bulk_trash(folder, uids)
 
