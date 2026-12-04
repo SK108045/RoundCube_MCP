@@ -67,6 +67,15 @@ class SMTPService:
             )
             self.imap._check(status, data, "APPEND Sent copy")
 
+    @staticmethod
+    def _recipient_addresses(message: EmailMessage) -> list[str]:
+        """Extract envelope recipients from To, Cc and Bcc headers."""
+        values = []
+        for header in ("To", "Cc", "Bcc"):
+            values.extend(message.get_all(header, []))
+        recipients = [address for _, address in getaddresses(values) if address]
+        return list(dict.fromkeys(recipients))
+
     def _send(
         self,
         message: EmailMessage,
@@ -157,7 +166,7 @@ class SMTPService:
             html_body=html_body,
             attachments=attachments,
         )
-        recipients = list(dict.fromkeys((to or []) + (cc or []) + (bcc or [])))
+        recipients = self._recipient_addresses(message)
         return self._send(message, recipients, idempotency_key)
 
     def reply_email(
@@ -229,7 +238,7 @@ class SMTPService:
             f"{original.get('text_body', '')}"
         )
         message = self._build(to=to, cc=cc, subject=subject, text_body=forwarded)
-        recipients = list(dict.fromkeys((to or []) + (cc or [])))
+        recipients = self._recipient_addresses(message)
         return self._send(message, recipients, idempotency_key)
 
     def create_draft(
