@@ -9,7 +9,8 @@ from contextlib import contextmanager
 from datetime import date
 from email import policy
 from email.parser import BytesParser
-from typing import Any, Iterator
+from collections.abc import Iterator
+from typing import Any
 
 from .config import Settings
 from .email_utils import imap_quote, parse_message, safe_filename
