@@ -243,7 +243,7 @@ def build_message(
             )
 
         content_type = attachment.get("content_type", "application/octet-stream")
-        if not re.fullmatch(r"[A-Za-z0-9!#        if "/" not in content_type or any(ch in content_type for ch in "\r\n"):^_.+-]+/[A-Za-z0-9!#        if "/" not in content_type or any(ch in content_type for ch in "\r\n"):^_.+-]+", content_type):
+        if not re.fullmatch(r"[A-Za-z0-9!#$&^_.+-]+/[A-Za-z0-9!#$&^_.+-]+", content_type):
             raise ValueError(f"Invalid content type for attachment {filename!r}.")
         maintype, subtype = content_type.split("/", 1)
         message.add_attachment(
