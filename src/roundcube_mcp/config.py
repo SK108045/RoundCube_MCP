@@ -120,7 +120,9 @@ class Settings:
         if not self.mail_username:
             raise ValueError("MAIL_USERNAME is required. Set the exact mailbox address in .env.")
         if not self.mail_password:
-            raise ValueError("MAIL_PASSWORD is required. Set it in .env or the deployment secret store.")
+            raise ValueError(
+                "MAIL_PASSWORD is required. Set it in .env or the deployment secret store."
+            )
         if self.imap_security not in {"ssl", "starttls"}:
             raise ValueError("IMAP_SECURITY must be 'ssl' or 'starttls'.")
         if self.smtp_security not in {"ssl", "starttls"}:
