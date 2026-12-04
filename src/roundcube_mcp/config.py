@@ -70,7 +70,7 @@ class Settings:
     state_db_path: Path
 
     @classmethod
-    def from_env(cls) -> "Settings":
+    def from_env(cls) -> Settings:
         username = os.getenv("MAIL_USERNAME", "").strip()
         return cls(
             mail_username=username,
