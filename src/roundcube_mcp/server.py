@@ -140,7 +140,7 @@ def read_email(folder: str, uid: str, mark_as_read: bool = False) -> dict[str, A
 
 @mcp.tool()
 def read_email_headers(folder: str, uid: str) -> dict[str, Any]:
-    """Retrieve message headers and attachment metadata without downloading the body."""
+    """Retrieve message headers without downloading the body; use list_attachments for MIME metadata."""
     _, imap, _ = services()
     return imap.read_email_headers(folder, uid)
 
