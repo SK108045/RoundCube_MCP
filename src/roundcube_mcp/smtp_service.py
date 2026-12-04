@@ -58,9 +58,10 @@ class SMTPService:
         )
 
     def _append_sent_copy(self, message: EmailMessage) -> None:
+        sent_folder = self.imap.find_special_folder(r"\\Sent", self.settings.sent_folder)
         with self.imap.connection() as client:
             status, data = client.append(
-                self.settings.sent_folder,
+                sent_folder,
                 r"(\Seen)",
                 imaplib.Time2Internaldate(time.time()),
                 message.as_bytes(),
@@ -114,6 +115,14 @@ class SMTPService:
                 )
 
             refused = refused or {}
+            refused_serializable = {
+                address: {
+                    "code": response[0],
+                    "response": response[1].decode("utf-8", "replace")
+                    if isinstance(response[1], bytes) else str(response[1]),
+                }
+                for address, response in refused.items()
+            }
             accepted = [address for address in recipients if address not in refused]
             if not accepted:
                 raise RuntimeError(f"SMTP rejected every recipient: {refused}")
@@ -123,7 +132,7 @@ class SMTPService:
                 "status": "accepted_by_smtp",
                 "message_id": str(message["Message-ID"]),
                 "accepted_recipients": accepted,
-                "refused_recipients": refused,
+                "refused_recipients": refused_serializable,
                 "sent_copy_saved": False,
                 "delivery_confirmed": False,
             }
@@ -257,9 +266,10 @@ class SMTPService:
             to=to, cc=cc, bcc=bcc, reply_to=reply_to, subject=subject,
             text_body=text_body, html_body=html_body, attachments=attachments,
         )
+        drafts_folder = self.imap.find_special_folder(r"\\Drafts", self.settings.drafts_folder)
         with self.imap.connection() as client:
             status, data = client.append(
-                self.settings.drafts_folder,
+                drafts_folder,
                 r"(\Draft)",
                 imaplib.Time2Internaldate(time.time()),
                 message.as_bytes(),
@@ -267,16 +277,18 @@ class SMTPService:
             self.imap._check(status, data, "APPEND Draft")
         return {
             "success": True,
-            "folder": self.settings.drafts_folder,
+            "folder": drafts_folder,
             "message_id": str(message["Message-ID"]),
             "note": "Draft saved to the configured IMAP Drafts folder.",
         }
 
     def list_drafts(self, limit: int = 25) -> dict[str, Any]:
-        return self.imap.search_emails(folder=self.settings.drafts_folder, limit=limit)
+        folder = self.imap.find_special_folder(r"\\Drafts", self.settings.drafts_folder)
+        return self.imap.search_emails(folder=folder, limit=limit)
 
     def read_draft(self, uid: str) -> dict[str, Any]:
-        return self.imap.read_email(self.settings.drafts_folder, uid)
+        folder = self.imap.find_special_folder(r"\\Drafts", self.settings.drafts_folder)
+        return self.imap.read_email(folder, uid)
 
     def update_draft(
         self,
@@ -294,7 +306,8 @@ class SMTPService:
             to=to, cc=cc, bcc=bcc, subject=subject, text_body=text_body, html_body=html_body
         )
         try:
-            self.imap.move_email(self.settings.drafts_folder, uid, self.settings.trash_folder)
+            drafts_folder = self.imap.find_special_folder(r"\\Drafts", self.settings.drafts_folder)
+            self.imap.move_email(drafts_folder, uid, self.settings.trash_folder)
             replacement["old_draft_moved_to_trash"] = True
         except Exception as exc:
             replacement["old_draft_moved_to_trash"] = False
@@ -305,6 +318,5 @@ class SMTPService:
         return replacement
 
     def delete_draft(self, uid: str) -> dict[str, Any]:
-        return self.imap.move_email(
-            self.settings.drafts_folder, uid, self.settings.trash_folder
-        )
+        drafts_folder = self.imap.find_special_folder(r"\\Drafts", self.settings.drafts_folder)
+        return self.imap.move_email(drafts_folder, uid, self.settings.trash_folder)
