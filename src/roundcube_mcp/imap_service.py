@@ -5,11 +5,11 @@ import base64
 import imaplib
 import re
 import ssl
+from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import date
 from email import policy
 from email.parser import BytesParser
-from collections.abc import Iterator
 from typing import Any
 
 from .config import Settings
