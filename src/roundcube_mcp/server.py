@@ -140,7 +140,7 @@ def read_email(folder: str, uid: str, mark_as_read: bool = False) -> dict[str, A
 
 @mcp.tool()
 def read_email_headers(folder: str, uid: str) -> dict[str, Any]:
-    """Retrieve message headers without downloading the body; use list_attachments for MIME metadata."""
+    """Retrieve message headers without the body; use list_attachments for MIME metadata."""
     _, imap, _ = services()
     return imap.read_email_headers(folder, uid)
 
@@ -408,7 +408,9 @@ def bulk_mark_unread(folder: str, uids: list[str]) -> dict[str, Any]:
 
 
 @mcp.tool()
-def bulk_move_emails(folder: str, uids: list[str], destination: str, confirmed: bool = False) -> dict[str, Any]:
+def bulk_move_emails(
+    folder: str, uids: list[str], destination: str, confirmed: bool = False
+) -> dict[str, Any]:
     """Move up to 100 messages. Requires explicit confirmed=true."""
     if not confirmed:
         raise PermissionError("Bulk moving messages requires explicit user confirmation.")
@@ -502,7 +504,9 @@ def main() -> None:
     )
     app = mcp.streamable_http_app(transport_security=security)
     app = BearerAuthMiddleware(app, settings.mcp_auth_token)
-    logger.info("Starting Streamable HTTP MCP server on %s:%s", settings.mcp_host, settings.mcp_port)
+    logger.info(
+        "Starting Streamable HTTP MCP server on %s:%s", settings.mcp_host, settings.mcp_port
+    )
     uvicorn.run(app, host=settings.mcp_host, port=settings.mcp_port, log_level="info")
 
 
