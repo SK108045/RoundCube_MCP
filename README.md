@@ -16,7 +16,7 @@ The exact account username still needs to be verified. The original account setu
 ## Features
 
 - Mailbox and folder discovery, counts, unread counts, folder creation, rename and subscribe/unsubscribe
-- Search by sender, recipient, subject, body text, date, read state, flag and Message-ID
+- Search by sender, recipient, subject, body text, date, read state, flag and Message-ID, with a bounded attachment-presence scan
 - Read full messages or headers only; parse text/HTML, recipients and MIME metadata
 - Thread lookup across folders using `Message-ID`, `In-Reply-To` and `References`
 - List and download attachments with filename sanitization and size limits
