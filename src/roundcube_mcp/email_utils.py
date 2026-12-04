@@ -222,11 +222,16 @@ def build_message(
         message.add_alternative(html_body, subtype="html", charset="utf-8")
 
     total_attachment_bytes = 0
+    if len(attachments or []) > 25:
+        raise ValueError("A message cannot contain more than 25 attachments.")
     for attachment in attachments or []:
         filename = safe_filename(attachment.get("filename"))
         encoded = attachment.get("content_base64", "")
         if not encoded:
             raise ValueError(f"Attachment {filename!r} has no Base64 content.")
+        remaining_bytes = max_attachment_bytes - total_attachment_bytes
+        if len(encoded) > 4 * ((remaining_bytes + 2) // 3) + 4:
+            raise ValueError(f"Attachment {filename!r} exceeds the configured size limit.")
         try:
             data = base64.b64decode(encoded, validate=True)
         except (ValueError, binascii.Error) as exc:
