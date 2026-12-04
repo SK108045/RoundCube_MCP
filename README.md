@@ -147,7 +147,7 @@ The MCP server exposes mailbox status/folder tools; search/read/header/thread to
 
 ## CI and tests
 
-GitHub Actions runs Ruff and Pytest on Python 3.11 and 3.12. Unit tests use local fakes and do not contact the live mailbox. The connection check should be run by the operator only after credentials are configured locally.
+A GitHub Actions workflow is configured to run Ruff and Pytest on Python 3.11 and 3.12. Unit tests use local fakes and do not contact the live mailbox. The connection check should be run by the operator only after credentials are configured locally.
 
 ## License
 
