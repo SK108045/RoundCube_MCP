@@ -33,3 +33,13 @@ def test_http_mode_requires_long_bearer_token(monkeypatch):
 
     with pytest.raises(ValueError, match="32 characters"):
         settings.validate_http()
+
+
+def test_sender_identity_must_match_authenticated_mailbox(monkeypatch):
+    monkeypatch.setenv("MAIL_USERNAME", "mailbox@example.com")
+    monkeypatch.setenv("MAIL_PASSWORD", "local-test-password")
+    monkeypatch.setenv("MAIL_FROM", "spoof@example.com")
+    settings = Settings.from_env()
+
+    with pytest.raises(ValueError, match="must match MAIL_USERNAME"):
+        settings.validate_mailbox()
