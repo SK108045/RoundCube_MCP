@@ -265,19 +265,10 @@ class IMAPService:
             uids = self._search_uids(data)
             if not uids and any((sender, recipient, subject, query, message_id)):
                 uids = self._fallback_search_uids(
-                    client,
-                    sender=sender,
-                    recipient=recipient,
-                    subject=subject,
-                    query=query,
-                    since=since,
-                    before=before,
-                    unread_only=unread_only,
-                    read_only=read_only,
-                    flagged_only=flagged_only,
-                    message_id=message_id,
-                    has_attachments=has_attachments,
-                    scan_limit=scan_limit,
+                    client, sender=sender, recipient=recipient, subject=subject, query=query,
+                    since=since, before=before, unread_only=unread_only, read_only=read_only,
+                    flagged_only=flagged_only, message_id=message_id,
+                    has_attachments=has_attachments, scan_limit=scan_limit,
                 )
             candidates = list(reversed(uids))
             if has_attachments is None:
@@ -497,7 +488,7 @@ class IMAPService:
             destination_uid = self._find_uid_by_message_id(client, destination, message_id)
         return {
             "success": True,
-            "uid": destination_uid or uid,
+            "uid": destination_uid,
             "source_uid": uid,
             "destination_uid": destination_uid,
             "from_folder": folder,
@@ -532,7 +523,7 @@ class IMAPService:
             destination_uid = self._find_uid_by_message_id(client, destination, message_id)
         return {
             "success": True,
-            "uid": destination_uid or uid,
+            "uid": destination_uid,
             "source_uid": uid,
             "destination_uid": destination_uid,
             "from_folder": folder,
