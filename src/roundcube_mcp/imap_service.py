@@ -80,9 +80,16 @@ class IMAPService:
             return 0
 
     @staticmethod
-    def _decode_folder(raw: bytes) -> dict[str, Any]:
-        text = raw.decode("utf-8", "replace").strip()
-        match = re.match(r'^\(([^)]*)\)\s+(NIL|"[^"]*")\s+(.+)$', text)
+    def _imap_text(value: Any) -> str:
+        """Normalize imaplib protocol values across Python versions/providers."""
+        if isinstance(value, bytes):
+            return value.decode("utf-8", "replace")
+        return str(value or "")
+
+    @classmethod
+    def _decode_folder(cls, raw: bytes | str) -> dict[str, Any]:
+        text = cls._imap_text(raw).strip()
+        match = re.match(r'^\\(([^)]*)\\)\\s+(NIL|"[^"]*")\\s+(.+)$', text)
         if not match:
             return {"name": text, "flags": [], "delimiter": None, "raw": text}
         delimiter = match.group(2)
@@ -99,7 +106,7 @@ class IMAPService:
     def _list_folders(self, client: imaplib.IMAP4) -> list[dict[str, Any]]:
         status, data = client.list()
         self._check(status, data, "LIST")
-        return [self._decode_folder(item) for item in data or [] if isinstance(item, bytes)]
+        return [self._decode_folder(item) for item in data or [] if isinstance(item, (bytes, str))]
 
     def list_folders(self) -> list[dict[str, Any]]:
         with self.connection() as client:
@@ -147,17 +154,29 @@ class IMAPService:
             unread = len((data[0] or b"").split()) if data else 0
             return {**match, "total": total, "unread": unread}
 
-    @staticmethod
-    def _flags(metadata: bytes) -> list[str]:
-        match = re.search(rb"FLAGS\s+\(([^)]*)\)", metadata, re.IGNORECASE)
-        return [item.decode("ascii", "replace") for item in match.group(1).split()] if match else []
+    @classmethod
+    def _flags(cls, metadata: bytes | str) -> list[str]:
+        text = cls._imap_text(metadata)
+        match = re.search(r"FLAGS\\s+\\(([^)]*)\\)", text, re.IGNORECASE)
+        return match.group(1).split() if match else []
 
-    @staticmethod
-    def _fetch_bytes(data: Any) -> tuple[bytes, bytes]:
+    @classmethod
+    def _search_uids(cls, data: Any) -> list[str]:
+        if not data or data[0] is None:
+            return []
+        return cls._imap_text(data[0]).split()
+
+    @classmethod
+    def _capabilities(cls, client: imaplib.IMAP4) -> set[str]:
+        return {cls._imap_text(item).strip().upper() for item in client.capabilities}
+
+    @classmethod
+    def _fetch_bytes(cls, data: Any) -> tuple[bytes, bytes]:
         for item in data or []:
             if isinstance(item, tuple) and len(item) >= 2:
-                metadata = item[0] if isinstance(item[0], bytes) else b""
-                raw = item[1] if isinstance(item[1], bytes) else b""
+                metadata_value, raw_value = item[0], item[1]
+                metadata = metadata_value if isinstance(metadata_value, bytes) else cls._imap_text(metadata_value).encode("utf-8")
+                raw = raw_value if isinstance(raw_value, bytes) else cls._imap_text(raw_value).encode("utf-8")
                 if raw:
                     return metadata, raw
         raise RuntimeError("IMAP FETCH did not return message data.")
@@ -243,7 +262,14 @@ class IMAPService:
             self._select(client, folder)
             status, data = client.uid("SEARCH", None, *criteria)
             self._check(status, data, "SEARCH")
-            uids = (data[0] or b"").decode("ascii", "ignore").split() if data else []
+            uids = self._search_uids(data)
+            if not uids and any((sender, recipient, subject, query, message_id)):
+                uids = self._fallback_search_uids(
+                    client, sender=sender, recipient=recipient, subject=subject, query=query,
+                    since=since, before=before, unread_only=unread_only, read_only=read_only,
+                    flagged_only=flagged_only, message_id=message_id,
+                    has_attachments=has_attachments, scan_limit=scan_limit,
+                ) if data else []
             candidates = list(reversed(uids))
             if has_attachments is None:
                 selected = candidates[:actual_limit]
@@ -294,6 +320,104 @@ class IMAPService:
                 "limit": actual_limit,
                 "messages": messages[:actual_limit],
             }
+
+    def _fallback_search_uids(
+        self,
+        client: imaplib.IMAP4,
+        *,
+        sender: str,
+        recipient: str,
+        subject: str,
+        query: str,
+        since: str,
+        before: str,
+        unread_only: bool,
+        read_only: bool,
+        flagged_only: bool,
+        message_id: str,
+        has_attachments: bool | None,
+        scan_limit: int,
+    ) -> list[str]:
+        """Bounded local fallback for IMAP servers with unreliable SEARCH matching."""
+        from email.utils import parsedate_to_datetime
+
+        status, data = client.uid("SEARCH", None, "ALL")
+        self._check(status, data, "SEARCH ALL fallback")
+        all_uids = list(reversed(self._search_uids(data)))[:scan_limit]
+        matched: list[str] = []
+        for uid in all_uids:
+            try:
+                raw, flags, size = self._fetch(client, uid, headers_only=True)
+                parsed = parse_message(raw)
+                headers = parsed["headers"]
+                from_text = " ".join(
+                    f'{item.get("name", "")} {item.get("email", "")}'
+                    for item in headers.get("from", [])
+                ).casefold()
+                recipients = headers.get("to", []) + headers.get("cc", [])
+                recipient_text = " ".join(
+                    f'{item.get("name", "")} {item.get("email", "")}' for item in recipients
+                ).casefold()
+                if sender and sender.casefold() not in from_text:
+                    continue
+                if recipient and recipient.casefold() not in recipient_text:
+                    continue
+                if subject and subject.casefold() not in headers.get("subject", "").casefold():
+                    continue
+                if message_id and message_id.casefold() not in headers.get("message_id", "").casefold():
+                    continue
+                seen = "\\Seen" in flags
+                if unread_only and seen:
+                    continue
+                if read_only and not seen:
+                    continue
+                if flagged_only and "\\Flagged" not in flags:
+                    continue
+                if since or before:
+                    try:
+                        message_date = parsedate_to_datetime(headers.get("date", "")).date()
+                    except (TypeError, ValueError, OverflowError):
+                        continue
+                    if since and message_date.isoformat() < since:
+                        continue
+                    if before and message_date.isoformat() >= before:
+                        continue
+                if query or has_attachments is not None:
+                    if size > self.settings.max_message_bytes:
+                        continue
+                    full_raw, _, _ = self._fetch(client, uid, headers_only=False)
+                    full = parse_message(full_raw)
+                    if has_attachments is not None and bool(full["attachments"]) != has_attachments:
+                        continue
+                    if query:
+                        haystack = " ".join((
+                            headers.get("subject", ""),
+                            headers.get("message_id", ""),
+                            full.get("text_body", ""),
+                            full.get("html_body", ""),
+                        )).casefold()
+                        if query.casefold() not in haystack:
+                            continue
+                matched.append(uid)
+            except Exception:
+                continue
+        return matched
+
+    def _message_id_for_uid(self, client: imaplib.IMAP4, folder: str, uid: str) -> str:
+        self._select(client, folder)
+        raw, _, _ = self._fetch(client, uid, headers_only=True)
+        return parse_message(raw)["headers"].get("message_id", "")
+
+    def _find_uid_by_message_id(
+        self, client: imaplib.IMAP4, folder: str, message_id: str
+    ) -> str | None:
+        if not message_id:
+            return None
+        self._select(client, folder)
+        status, data = client.uid("SEARCH", None, "HEADER", "Message-ID", imap_quote(message_id))
+        self._check(status, data, "SEARCH copied Message-ID")
+        found = self._search_uids(data)
+        return found[-1] if found else None
 
     def _set_flag(self, folder: str, uid: str, flag: str, action: str) -> dict[str, Any]:
         if flag not in {"\\Seen", "\\Flagged"} or action not in {"+", "-"}:
@@ -355,19 +479,31 @@ class IMAPService:
 
     def copy_email(self, folder: str, uid: str, destination: str):
         uid = self._uid(uid)
+        destination = self._folder(destination)
         with self.connection() as client:
+            message_id = self._message_id_for_uid(client, folder, uid)
             self._select(client, folder, readonly=False)
             status, data = client.uid("COPY", uid, imap_quote(destination))
             self._check(status, data, "COPY")
-        return {"success": True, "uid": uid, "from_folder": folder, "to_folder": destination}
+            destination_uid = self._find_uid_by_message_id(client, destination, message_id)
+        return {
+            "success": True,
+            "uid": destination_uid or uid,
+            "source_uid": uid,
+            "destination_uid": destination_uid,
+            "from_folder": folder,
+            "to_folder": destination,
+        }
 
     def move_email(self, folder: str, uid: str, destination: str):
         uid = self._uid(uid)
+        destination = self._folder(destination)
         if folder == destination:
             raise ValueError("Source and destination folders are identical.")
         with self.connection() as client:
+            message_id = self._message_id_for_uid(client, folder, uid)
             self._select(client, folder, readonly=False)
-            caps = {item.decode("ascii", "ignore").upper() for item in client.capabilities}
+            caps = self._capabilities(client)
             if "MOVE" in caps:
                 status, data = client.uid("MOVE", uid, imap_quote(destination))
                 self._check(status, data, "MOVE")
@@ -375,7 +511,7 @@ class IMAPService:
             elif "UIDPLUS" in caps:
                 status, data = client.uid("COPY", uid, imap_quote(destination))
                 self._check(status, data, "COPY")
-                status, data = client.uid("STORE", uid, "+FLAGS.SILENT", r"(\Deleted)")
+                status, data = client.uid("STORE", uid, "+FLAGS.SILENT", r"(\\Deleted)")
                 self._check(status, data, "STORE DELETED")
                 status, data = client.uid("EXPUNGE", uid)
                 self._check(status, data, "UID EXPUNGE")
@@ -384,8 +520,16 @@ class IMAPService:
                 raise RuntimeError(
                     "Server lacks UID MOVE and UIDPLUS; move refused to protect other messages."
                 )
-        return {"success": True, "uid": uid, "from_folder": folder,
-                "to_folder": destination, "method": method}
+            destination_uid = self._find_uid_by_message_id(client, destination, message_id)
+        return {
+            "success": True,
+            "uid": destination_uid or uid,
+            "source_uid": uid,
+            "destination_uid": destination_uid,
+            "from_folder": folder,
+            "to_folder": destination,
+            "method": method,
+        }
 
     def archive_email(self, folder: str, uid: str):
         archive = self.settings.archive_folder
@@ -407,7 +551,7 @@ class IMAPService:
         uid = self._uid(uid)
         with self.connection() as client:
             self._select(client, folder, readonly=False)
-            caps = {item.decode("ascii", "ignore").upper() for item in client.capabilities}
+            caps = self._capabilities(client)
             if "UIDPLUS" not in caps:
                 raise RuntimeError("UIDPLUS is required for safe permanent deletion.")
             status, data = client.uid("STORE", uid, "+FLAGS.SILENT", r"(\Deleted)")
@@ -462,7 +606,7 @@ class IMAPService:
         self._select(client, folder)
         status, data = client.uid("SEARCH", None, "HEADER", header, imap_quote(value))
         self._check(status, data, "SEARCH HEADER")
-        return (data[0] or b"").decode("ascii", "ignore").split() if data else []
+        return self._search_uids(data)
 
     def get_email_thread(self, folder: str, uid: str, max_messages: int = 30):
         if not 1 <= max_messages <= 100:
