@@ -124,6 +124,23 @@ MCP_ALLOWED_HOSTS=mail-mcp.example.com
 
 Add `https://mail-mcp.example.com/mcp` to each client's MCP/connected-app settings using OAuth where requested. The client registers itself through DCR; no manually-created client ID or secret is needed when DCR is supported. The server opens an approval page; type the owner passphrase to approve.
 
+#### Gemini Connected Apps setup
+
+1. Open Gemini's **Connected Apps / Custom apps** connection flow.
+2. Enter your public MCP endpoint, for example `https://mail-mcp.example.com/mcp`.
+3. When Gemini can use Dynamic Client Registration, leave **Client ID** and **Client secret** empty and continue. The MCP server creates a dedicated OAuth client through `POST /register`.
+4. Complete the redirect to the MCP server and approve the connection with the owner passphrase.
+
+The server allows Google's Connected Apps callback hosts:
+
+- `oauth-redirect.googleusercontent.com`
+- `oauth-redirect-sandbox.googleusercontent.com`
+- `oauth-redirect-test.googleusercontent.com`
+
+**About `/register`:** OAuth clients register by sending a JSON **POST** request to this endpoint. Opening it directly in a browser sends **GET**; the server returns a short explanation of the required method. A browser GET is not the client-registration operation and does not generate credentials.
+
+ChatGPT and Claude continue using their existing OAuth flow and rotating refresh tokens. Gemini Connected Apps clients keep their refresh token while the server renews the short-lived access token.
+
 How it works: the server publishes OAuth discovery documents, supports RFC 7591 client registration and PKCE S256, and stores token hashes. ChatGPT and Claude retain rotating refresh tokens. Gemini Connected Apps clients (identified by Google's registered callback hosts) retain the same refresh token while their short-lived access token is renewed. The login page locks after repeated wrong passphrases. A browser GET to `/register` displays endpoint guidance; OAuth clients must POST JSON to register. See [docs/DEPLOY.md](docs/DEPLOY.md) for a full server walk-through with Docker, nginx and certbot.
 
 ### Remote Streamable HTTP (bearer token)
