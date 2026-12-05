@@ -141,7 +141,7 @@ The server allows Google's Connected Apps callback hosts:
 
 ChatGPT and Claude continue using their existing OAuth flow and rotating refresh tokens. Gemini Connected Apps clients keep their refresh token while the server renews the short-lived access token.
 
-How it works: the server publishes OAuth discovery documents, supports RFC 7591 client registration and PKCE S256, and stores token hashes. ChatGPT and Claude retain rotating refresh tokens. Gemini Connected Apps clients (identified by Google's registered callback hosts) retain the same refresh token while their short-lived access token is renewed. The login page locks after repeated wrong passphrases. A browser GET to `/register` displays endpoint guidance; OAuth clients must POST JSON to register. See [docs/DEPLOY.md](docs/DEPLOY.md) for a full server walk-through with Docker, nginx and certbot.
+How it works: the server publishes OAuth discovery documents, supports RFC 7591 Dynamic Client Registration and PKCE S256, stores token hashes, and locks approval after repeated wrong passphrases. See [docs/DEPLOY.md](docs/DEPLOY.md) for a full server walk-through with Docker, nginx and certbot.
 
 ### Remote Streamable HTTP (bearer token)
 
