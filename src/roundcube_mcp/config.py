@@ -69,6 +69,16 @@ class Settings:
 
     state_db_path: Path
 
+    # Remote login mode. "bearer" = one fixed token (old behaviour).
+    # "oauth" = OAuth 2.1 login page, which is what ChatGPT needs.
+    mcp_auth_mode: str = "bearer"
+    public_url: str = ""
+    oauth_owner_password: str = ""
+    oauth_allowed_redirect_hosts: tuple[str, ...] = ()
+    oauth_db_path: Path = Path("./data/oauth.sqlite3")
+    oauth_access_token_ttl: int = 3600
+    oauth_refresh_token_ttl: int = 30 * 24 * 3600
+
     @classmethod
     def from_env(cls) -> Settings:
         username = os.getenv("MAIL_USERNAME", "").strip()
@@ -114,6 +124,24 @@ class Settings:
             state_db_path=Path(
                 os.getenv("STATE_DB_PATH", "./data/roundcube_mcp.sqlite3")
             ).expanduser(),
+            mcp_auth_mode=os.getenv("MCP_AUTH_MODE", "bearer").strip().lower(),
+            public_url=os.getenv("MCP_PUBLIC_URL", "").strip().rstrip("/"),
+            oauth_owner_password=os.getenv("OAUTH_OWNER_PASSWORD", ""),
+            oauth_allowed_redirect_hosts=tuple(
+                item.strip().lower()
+                for item in os.getenv(
+                    "OAUTH_ALLOWED_REDIRECT_HOSTS",
+                    "chatgpt.com,chat.openai.com,platform.openai.com,localhost,127.0.0.1",
+                ).split(",")
+                if item.strip()
+            ),
+            oauth_db_path=Path(
+                os.getenv("OAUTH_DB_PATH", "./data/oauth.sqlite3")
+            ).expanduser(),
+            oauth_access_token_ttl=_int_env("OAUTH_ACCESS_TOKEN_TTL", 3600, minimum=60),
+            oauth_refresh_token_ttl=_int_env(
+                "OAUTH_REFRESH_TOKEN_TTL", 30 * 24 * 3600, minimum=3600
+            ),
         )
 
     def validate_mailbox(self) -> None:
@@ -139,9 +167,26 @@ class Settings:
 
     def validate_http(self) -> None:
         self.validate_mailbox()
-        if len(self.mcp_auth_token) < 32:
+        if self.mcp_auth_mode not in {"bearer", "oauth"}:
+            raise ValueError("MCP_AUTH_MODE must be 'bearer' or 'oauth'.")
+        if self.mcp_auth_mode == "bearer" and len(self.mcp_auth_token) < 32:
             raise ValueError(
                 "MCP_AUTH_TOKEN must contain at least 32 characters for streamable-http mode."
             )
+        if self.mcp_auth_mode == "oauth":
+            if not self.public_url.startswith("https://"):
+                raise ValueError(
+                    "MCP_PUBLIC_URL must be the public https:// address of this server "
+                    "(for example https://mail-mcp.example.com) when MCP_AUTH_MODE=oauth."
+                )
+            if len(self.oauth_owner_password) < 16:
+                raise ValueError(
+                    "OAUTH_OWNER_PASSWORD must contain at least 16 characters "
+                    "when MCP_AUTH_MODE=oauth."
+                )
+            if self.oauth_owner_password in {self.mail_password, self.mcp_auth_token}:
+                raise ValueError(
+                    "OAUTH_OWNER_PASSWORD must be different from MAIL_PASSWORD."
+                )
         if not self.allowed_hosts:
             raise ValueError("Set MCP_ALLOWED_HOSTS to the hostnames that serve this MCP endpoint.")
