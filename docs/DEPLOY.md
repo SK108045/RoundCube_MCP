@@ -45,7 +45,20 @@ OAUTH_OWNER_PASSWORD=<run: openssl rand -base64 24>
 MCP_ALLOWED_HOSTS=mail-mcp.example.com
 ```
 
-Keep `MAIL_ALLOW_SEND=false`. The AI can then save drafts, and you send them yourself.
+Keep `MAIL_ALLOW_SEND=false` for draft-only mode. The AI can then save drafts, and you send them yourself.
+
+When you explicitly want ChatGPT to send mail, set `MAIL_ALLOW_SEND=true` in this same
+`.env` file, then recreate the service:
+
+```bash
+docker compose up -d --force-recreate
+```
+
+Reconnect or refresh the custom MCP app in ChatGPT so it discovers the send/reply/forward tools.
+Keep this switch off when you only want draft creation. The `confirmed=true` tool argument is
+not a separate human approval step, so only enable sending when you are comfortable granting
+the connected assistant permission to send from this mailbox.
+
 Write the `OAUTH_OWNER_PASSWORD` down. You type it each time you connect a new app.
 
 ## 4. Start it
