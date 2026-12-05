@@ -175,8 +175,16 @@ class IMAPService:
         for item in data or []:
             if isinstance(item, tuple) and len(item) >= 2:
                 metadata_value, raw_value = item[0], item[1]
-                metadata = metadata_value if isinstance(metadata_value, bytes) else cls._imap_text(metadata_value).encode("utf-8")
-                raw = raw_value if isinstance(raw_value, bytes) else cls._imap_text(raw_value).encode("utf-8")
+                metadata = (
+                    metadata_value
+                    if isinstance(metadata_value, bytes)
+                    else cls._imap_text(metadata_value).encode("utf-8")
+                )
+                raw = (
+                    raw_value
+                    if isinstance(raw_value, bytes)
+                    else cls._imap_text(raw_value).encode("utf-8")
+                )
                 if raw:
                     return metadata, raw
         raise RuntimeError("IMAP FETCH did not return message data.")
@@ -364,7 +372,9 @@ class IMAPService:
                     continue
                 if subject and subject.casefold() not in headers.get("subject", "").casefold():
                     continue
-                if message_id and message_id.casefold() not in headers.get("message_id", "").casefold():
+                if message_id and (
+                    message_id.casefold() not in headers.get("message_id", "").casefold()
+                ):
                     continue
                 seen = "\\Seen" in flags
                 if unread_only and seen:
