@@ -421,13 +421,29 @@ class IMAPService:
     def _find_uid_by_message_id(
         self, client: imaplib.IMAP4, folder: str, message_id: str
     ) -> str | None:
+        """Find a message UID, tolerating IMAP servers with weak HEADER SEARCH support."""
         if not message_id:
             return None
         self._select(client, folder)
         status, data = client.uid("SEARCH", None, "HEADER", "Message-ID", imap_quote(message_id))
         self._check(status, data, "SEARCH copied Message-ID")
         found = self._search_uids(data)
-        return found[-1] if found else None
+        if found:
+            return found[-1]
+
+        # Some providers return OK/empty for HEADER searches even when the message exists.
+        # Fall back to a bounded header scan so copy/move can still return the destination UID.
+        status, data = client.uid("SEARCH", None, "ALL")
+        self._check(status, data, "SEARCH ALL copied Message-ID fallback")
+        for candidate_uid in list(reversed(self._search_uids(data)))[:100]:
+            try:
+                raw, _, _ = self._fetch(client, candidate_uid, headers_only=True)
+                candidate_message_id = parse_message(raw)["headers"].get("message_id", "")
+                if candidate_message_id == message_id:
+                    return candidate_uid
+            except Exception:
+                continue
+        return None
 
     def _set_flag(self, folder: str, uid: str, flag: str, action: str) -> dict[str, Any]:
         if flag not in {"\\Seen", "\\Flagged"} or action not in {"+", "-"}:
