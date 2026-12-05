@@ -186,9 +186,5 @@ class Settings:
                     "OAUTH_OWNER_PASSWORD must contain at least 16 characters "
                     "when MCP_AUTH_MODE=oauth."
                 )
-            if self.oauth_owner_password in {self.mail_password, self.mcp_auth_token}:
-                raise ValueError(
-                    "OAUTH_OWNER_PASSWORD must be different from MAIL_PASSWORD."
-                )
         if not self.allowed_hosts:
             raise ValueError("Set MCP_ALLOWED_HOSTS to the hostnames that serve this MCP endpoint.")

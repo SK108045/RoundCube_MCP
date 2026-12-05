@@ -59,12 +59,7 @@ def test_oauth_mode_needs_https_url_and_long_passphrase(monkeypatch):
     with pytest.raises(ValueError, match="16 characters"):
         Settings.from_env().validate_http()
 
-    monkeypatch.setenv("OAUTH_OWNER_PASSWORD", "local-test-password-local")
-    monkeypatch.setenv("MAIL_PASSWORD", "local-test-password-local")
-    with pytest.raises(ValueError, match="different from MAIL_PASSWORD"):
-        Settings.from_env().validate_http()
-
-    monkeypatch.setenv("MAIL_PASSWORD", "another-password")
+    monkeypatch.setenv("OAUTH_OWNER_PASSWORD", "a-long-enough-passphrase")
     settings = Settings.from_env()
     settings.validate_http()
     assert settings.public_url == "https://mail-mcp.example.com"

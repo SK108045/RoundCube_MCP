@@ -7,6 +7,12 @@ ChatGPT needs an **https address with a real name**. A bare IP address will not 
 
 ## 1. Point a name at the server
 
+**No domain? Use sslip.io.** It is a free service that turns an IP address into a name.
+For the IP `167.17.74.222` the name is `167-17-74-222.sslip.io`. No DNS setup is needed, and
+certbot can issue a certificate for it. Use that name as `mail-mcp.example.com` in the steps below.
+
+If you have your own domain instead:
+
 In your DNS panel, add an **A record**:
 
 | Name | Type | Value |
