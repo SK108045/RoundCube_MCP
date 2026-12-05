@@ -71,6 +71,7 @@ class Settings:
 
     # Remote login mode. "bearer" = one fixed token (old behaviour).
     # "oauth" = OAuth 2.1 login page, which is what ChatGPT needs.
+    allow_send: bool = False
     mcp_auth_mode: str = "bearer"
     public_url: str = ""
     oauth_owner_password: str = ""
@@ -124,6 +125,7 @@ class Settings:
             state_db_path=Path(
                 os.getenv("STATE_DB_PATH", "./data/roundcube_mcp.sqlite3")
             ).expanduser(),
+            allow_send=_bool_env("MAIL_ALLOW_SEND", False),
             mcp_auth_mode=os.getenv("MCP_AUTH_MODE", "bearer").strip().lower(),
             public_url=os.getenv("MCP_PUBLIC_URL", "").strip().rstrip("/"),
             oauth_owner_password=os.getenv("OAUTH_OWNER_PASSWORD", ""),

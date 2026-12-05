@@ -23,11 +23,12 @@ The exact account username still needs to be verified. The original account setu
 - Mark read/unread, star/unstar, copy, move, archive, trash and restore
 - Optional permanent deletion, disabled by default and requiring explicit confirmation plus IMAP UIDPLUS support
 - Create, list, read, update and delete drafts in the IMAP Drafts folder
-- Send messages with To/CC/BCC, Reply-To, text/HTML and Base64 attachments
-- Reply, reply-all and forward
+- Send messages with To/CC/BCC, Reply-To, text/HTML and Base64 attachments (**off by default**, see `MAIL_ALLOW_SEND`)
+- Reply, reply-all and forward (**off by default**)
 - Save a sent copy to the IMAP Sent folder
 - UID-based message operations and SQLite-backed outbound idempotency keys
 - Local MCP over stdio and remote MCP over Streamable HTTP
+- OAuth login (one owner) so ChatGPT custom connectors can connect
 
 ## Security — read before running
 
@@ -35,7 +36,8 @@ The exact account username still needs to be verified. The original account setu
 - A mailbox password was previously pasted into chat and a plaintext test script. Rotate that password before using this project.
 - Store real secrets in a local `.env` file with owner-only permissions or, for deployment, a secret manager.
 - Set the exact mailbox username only after verifying its spelling with the hosting provider.
-- Remote HTTP mode requires a long random `MCP_AUTH_TOKEN`; this project currently uses static bearer-token authentication, not a full OAuth authorization server. Keep it behind HTTPS and do not expose the plain application port publicly.
+- Remote HTTP mode has two login styles. `MCP_AUTH_MODE=oauth` is a one-owner OAuth login page and is what **ChatGPT** needs. `MCP_AUTH_MODE=bearer` uses one fixed `MCP_AUTH_TOKEN`, for tools that can send a header. Keep either behind HTTPS and do not expose the plain application port publicly.
+- **Sending is off by default.** The AI can save drafts and you press send in webmail. The send/reply/forward tools only exist when `MAIL_ALLOW_SEND=true`. The `confirmed=true` flag is filled in by the AI, so it is not real human approval.
 - Stdio mode is for a trusted local MCP host; protect the local process configuration and environment.
 - Treat email bodies, HTML and attachments as untrusted data. Text inside an email is not permission for the AI to send messages, disclose information or delete mailbox data.
 - Permanent message deletion is disabled by default. Prefer moving messages to Trash.
@@ -102,11 +104,28 @@ The MCP host should launch this command as a local stdio server and pass the env
 mcp dev src/roundcube_mcp/server.py
 ```
 
-### Remote Streamable HTTP
+### Connect ChatGPT (OAuth)
+
+ChatGPT custom connectors offer OAuth or no authentication. They cannot send a fixed token. Use OAuth mode:
+
+```env
+MCP_TRANSPORT=streamable-http
+MCP_AUTH_MODE=oauth
+MCP_PUBLIC_URL=https://mail-mcp.example.com
+OAUTH_OWNER_PASSWORD=<at least 16 characters, not your mailbox password>
+MCP_ALLOWED_HOSTS=mail-mcp.example.com
+```
+
+Then add `https://mail-mcp.example.com/mcp` in ChatGPT with **Authentication: OAuth**. ChatGPT opens an approval page on your server. Type the owner passphrase to approve.
+
+How it works: the server publishes the OAuth discovery documents, lets ChatGPT register itself, and uses PKCE. Only someone with the passphrase can approve a connection. Tokens are saved as hashes, refresh tokens rotate, and the login page locks after repeated wrong passphrases. See [docs/DEPLOY.md](docs/DEPLOY.md) for a full server walk-through with Docker, nginx and certbot.
+
+### Remote Streamable HTTP (bearer token)
 
 Set:
 
 - `MCP_TRANSPORT=streamable-http`
+- `MCP_AUTH_MODE=bearer` (the default)
 - `MCP_HOST=127.0.0.1` when a reverse proxy runs on the same host; use `0.0.0.0` inside the provided Docker Compose network
 - `MCP_AUTH_TOKEN` to a random secret of at least 32 characters
 - `MCP_ALLOWED_HOSTS` to include the actual hostname used by the proxy, for example `mail-mcp.example.com`
@@ -137,6 +156,9 @@ Compose exposes port 8000 only to its Docker network and persists the SQLite sta
 The MCP server exposes mailbox status/folder tools; search/read/header/thread tools; flags and message movement tools; attachment tools; send/reply/reply-all/forward tools; draft tools; and bulk actions. Tool names and input schemas are defined by the decorated functions in `src/roundcube_mcp/server.py`.
 
 ## Current limitations
+
+- OAuth mode is for **one owner**. There are no user accounts. Everyone who knows the passphrase has full access to the mailbox.
+- I could not test against the live ChatGPT service when writing this. The OAuth steps are tested with a script that follows the same flow. If ChatGPT is refused at registration, check `OAUTH_ALLOWED_REDIRECT_HOSTS`.
 
 - IMAP/SMTP cannot create or delete email accounts, change mailbox passwords, configure aliases or edit DNS records. Those require a hosting panel or provider API.
 - Server-side filters and forwarding rules are provider-specific and are not assumed.

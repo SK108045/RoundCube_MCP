@@ -30,6 +30,7 @@ logger = logging.getLogger("ora-forge-roundcube-mcp")
 
 SERVER_NAME = "Oraforge Roundcube Mail"
 _TOOLS: list[Callable[..., Any]] = []
+_SEND_TOOLS: list[Callable[..., Any]] = []
 
 
 def tool(function: Callable[..., Any]) -> Callable[..., Any]:
@@ -38,11 +39,28 @@ def tool(function: Callable[..., Any]) -> Callable[..., Any]:
     return function
 
 
-def build_server(**server_kwargs: Any) -> MCPServer:
+def send_tool(function: Callable[..., Any]) -> Callable[..., Any]:
+    """Like @tool, but only registered when MAIL_ALLOW_SEND=true.
+
+    The `confirmed=true` flag on these tools is set by the AI itself, so it is not a
+    real human approval. By default the AI can only save drafts; a person sends them.
+    """
+    _SEND_TOOLS.append(function)
+    return function
+
+
+def build_server(*, allow_send: bool | None = None, **server_kwargs: Any) -> MCPServer:
     """Create an MCPServer with every tool. Extra arguments (like OAuth) go to MCPServer."""
+    if allow_send is None:
+        allow_send = Settings.from_env().allow_send
     server = MCPServer(SERVER_NAME, **server_kwargs)
     for function in _TOOLS:
         server.add_tool(function)
+    if allow_send:
+        for function in _SEND_TOOLS:
+            server.add_tool(function)
+    else:
+        logger.info("Sending is off (MAIL_ALLOW_SEND is not true): send tools are not exposed.")
     return server
 
 
@@ -271,7 +289,7 @@ def download_attachment(folder: str, uid: str, part_index: int) -> dict[str, Any
     return imap.download_attachment(folder, uid, part_index)
 
 
-@tool
+@send_tool
 def send_email(
     to: list[str],
     subject: str,
@@ -306,7 +324,7 @@ def send_email(
     )
 
 
-@tool
+@send_tool
 def reply_email(
     folder: str,
     uid: str,
@@ -321,7 +339,7 @@ def reply_email(
     return smtp.reply_email(folder, uid, text_body, idempotency_key, reply_all=False)
 
 
-@tool
+@send_tool
 def reply_all(
     folder: str,
     uid: str,
@@ -336,7 +354,7 @@ def reply_all(
     return smtp.reply_email(folder, uid, text_body, idempotency_key, reply_all=True)
 
 
-@tool
+@send_tool
 def forward_email(
     folder: str,
     uid: str,

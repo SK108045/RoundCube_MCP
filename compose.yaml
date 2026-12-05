@@ -9,12 +9,15 @@ services:
       MCP_HOST: 0.0.0.0
       MCP_PORT: 8000
       STATE_DB_PATH: /app/data/roundcube_mcp.sqlite3
+      OAUTH_DB_PATH: /app/data/oauth.sqlite3
     volumes:
       - roundcube_mcp_data:/app/data
     expose:
       - "8000"
-    # Put this service behind an HTTPS reverse proxy.
-    # Do not publish port 8000 directly to the public internet.
+    # Reachable from this machine only (127.0.0.1), so nginx on the same host can proxy to it.
+    # Never change this to "8000:8000": that would open the plain-HTTP port to the internet.
+    ports:
+      - "127.0.0.1:8000:8000"
 
 volumes:
   roundcube_mcp_data:

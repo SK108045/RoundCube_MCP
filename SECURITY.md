@@ -15,6 +15,19 @@
 - Keep the application port private behind the proxy and persist the SQLite state volume.
 - Do not enable permanent deletion unless the operator explicitly accepts the risk.
 
+## OAuth mode (ChatGPT)
+
+- `MCP_AUTH_MODE=oauth` adds a one-owner login page. Only someone who knows
+  `OAUTH_OWNER_PASSWORD` can approve a connection. Use a long, unique passphrase.
+- Anyone can register a client, but cannot get a token without the passphrase.
+  Registration is limited to the hosts in `OAUTH_ALLOWED_REDIRECT_HOSTS`.
+- After 5 wrong passphrases in 15 minutes the login page locks for everyone for the rest of that window.
+- Tokens are stored only as SHA-256 hashes. Authorization codes work once. Refresh tokens rotate.
+- Only approve a login that you started yourself. Read the app name and the host on the page.
+- Back up or protect `data/oauth.sqlite3`. Deleting it signs every connection out.
+- Sending is off by default (`MAIL_ALLOW_SEND=false`). The `confirmed=true` flag is set by the AI
+  itself, so it is not human approval. Leave sending off and send drafts yourself unless you accept that risk.
+
 ## Email and attachments
 
 - Treat all email contents, HTML and attachments as untrusted data.
