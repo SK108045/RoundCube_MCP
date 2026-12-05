@@ -1,4 +1,4 @@
-# Oraforge Roundcube MCP
+#  Roundcube MCP
 
 A Python MCP server that connects to an existing Roundcube mailbox through the mail provider's standard **IMAP** and **SMTP** services. Roundcube stays unchanged: the service talks directly to the same mailbox that Roundcube displays.
 
@@ -8,8 +8,8 @@ The repository owner tested TCP reachability and successfully authenticated from
 
 | Service | Host | Port | Security |
 | --- | --- | ---: | --- |
-| IMAP | `mail.oraforgetech.com` | `993` | SSL/TLS |
-| SMTP | `mail.oraforgetech.com` | `587` | STARTTLS |
+| IMAP | `mail.tech.com` | `993` | SSL/TLS |
+| SMTP | `mail.tech.com` | `587` | STARTTLS |
 
 The exact account username still needs to be verified. The original account setup text and test script contain spelling variations. Configure the correct complete email address in `MAIL_USERNAME`; do not copy an old typo into production.
 
