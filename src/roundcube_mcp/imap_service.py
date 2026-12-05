@@ -168,7 +168,22 @@ class IMAPService:
 
     @classmethod
     def _capabilities(cls, client: imaplib.IMAP4) -> set[str]:
-        return {cls._imap_text(item).strip().upper() for item in client.capabilities}
+        """Normalize capabilities from imaplib and provider-specific client wrappers.
+
+        Standard imaplib exposes a tuple of bytes, while some wrappers expose strings
+        (or a single whitespace-delimited string). Never assume .decode() exists.
+        """
+        raw = getattr(client, "capabilities", ()) or ()
+        if isinstance(raw, (bytes, str)):
+            values = cls._imap_text(raw).split()
+        else:
+            values = raw
+        return {
+            token
+            for item in values
+            for token in cls._imap_text(item).replace(",", " ").split()
+            if token
+        } | set()
 
     @classmethod
     def _fetch_bytes(cls, data: Any) -> tuple[bytes, bytes]:
@@ -271,13 +286,18 @@ class IMAPService:
             status, data = client.uid("SEARCH", None, *criteria)
             self._check(status, data, "SEARCH")
             uids = self._search_uids(data)
-            if not uids and any((sender, recipient, subject, query, message_id)):
-                uids = self._fallback_search_uids(
+            if any((sender, recipient, subject, query, since, before, unread_only,
+                    read_only, flagged_only, message_id)) or has_attachments is not None:
+                # Some hosted IMAP servers return incomplete/incorrect SEARCH matches.
+                # Merge a bounded local scan with server results so SEARCH remains useful
+                # without dropping legitimate matches returned by the server.
+                fallback_uids = self._fallback_search_uids(
                     client, sender=sender, recipient=recipient, subject=subject, query=query,
                     since=since, before=before, unread_only=unread_only, read_only=read_only,
                     flagged_only=flagged_only, message_id=message_id,
                     has_attachments=has_attachments, scan_limit=scan_limit,
                 )
+                uids = list(dict.fromkeys(uids + fallback_uids))
             candidates = list(reversed(uids))
             if has_attachments is None:
                 selected = candidates[:actual_limit]
