@@ -65,6 +65,19 @@ def test_oauth_mode_needs_https_url_and_long_passphrase(monkeypatch):
     assert settings.public_url == "https://mail-mcp.example.com"
 
 
+def test_default_oauth_redirect_hosts_include_chatgpt_claude_and_gemini(monkeypatch):
+    monkeypatch.delenv("OAUTH_ALLOWED_REDIRECT_HOSTS", raising=False)
+    settings = Settings.from_env()
+    hosts = set(settings.oauth_allowed_redirect_hosts)
+
+    assert "chatgpt.com" in hosts
+    assert "chat.openai.com" in hosts
+    assert "claude.ai" in hosts
+    assert "oauth-redirect.googleusercontent.com" in hosts
+    assert "oauth-redirect-sandbox.googleusercontent.com" in hosts
+    assert "oauth-redirect-test.googleusercontent.com" in hosts
+
+
 def test_unknown_auth_mode_is_rejected(monkeypatch):
     monkeypatch.setenv("MAIL_USERNAME", "mailbox@example.com")
     monkeypatch.setenv("MAIL_PASSWORD", "local-test-password")

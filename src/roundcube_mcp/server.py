@@ -15,6 +15,7 @@ import uvicorn
 from mcp.server import MCPServer
 from mcp.server.auth.settings import AuthSettings, ClientRegistrationOptions, RevocationOptions
 from mcp.server.transport_security import TransportSecuritySettings
+from starlette.responses import JSONResponse
 
 from .config import Settings
 from .imap_service import IMAPService
@@ -515,6 +516,37 @@ class BearerAuthMiddleware:
         await self.app(scope, receive, send)
 
 
+class RegistrationHelpMiddleware:
+    """Show browser-friendly guidance for GET /register; OAuth registration stays POST."""
+
+    def __init__(self, app: Any) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        if (
+            scope.get("type") == "http"
+            and scope.get("method") == "GET"
+            and scope.get("path") == "/register"
+        ):
+            response = JSONResponse(
+                {
+                    "endpoint": "/register",
+                    "method": "POST",
+                    "content_type": "application/json",
+                    "description": "OAuth 2.0 Dynamic Client Registration (RFC 7591).",
+                    "required_fields": ["client_name", "redirect_uris"],
+                    "note": (
+                        "Opening this URL in a browser sends GET. OAuth clients register "
+                        "by POSTing JSON here."
+                    ),
+                },
+                headers={"Cache-Control": "no-store"},
+            )
+            await response(scope, receive, send)
+            return
+        await self.app(scope, receive, send)
+
+
 def build_oauth_app(settings: Settings, security: TransportSecuritySettings) -> Any:
     """Streamable HTTP app protected by OAuth (the login ChatGPT can use)."""
     resource_url = f"{settings.public_url}/mcp"
@@ -538,7 +570,8 @@ def build_oauth_app(settings: Settings, security: TransportSecuritySettings) -> 
         ),
     )
     register_owner_routes(server, provider)
-    return server.streamable_http_app(transport_security=security)
+    app = server.streamable_http_app(transport_security=security)
+    return RegistrationHelpMiddleware(app)
 
 
 def main() -> None:

@@ -28,7 +28,7 @@ The exact account username still needs to be verified. The original account setu
 - Save a sent copy to the IMAP Sent folder
 - UID-based message operations and SQLite-backed outbound idempotency keys
 - Local MCP over stdio and remote MCP over Streamable HTTP
-- OAuth login (one owner) so ChatGPT custom connectors can connect
+- OAuth login (one owner) for ChatGPT, Claude and Gemini Connected Apps
 
 ## Security — read before running
 
@@ -36,7 +36,7 @@ The exact account username still needs to be verified. The original account setu
 - A mailbox password was previously pasted into chat and a plaintext test script. Rotate that password before using this project.
 - Store real secrets in a local `.env` file with owner-only permissions or, for deployment, a secret manager.
 - Set the exact mailbox username only after verifying its spelling with the hosting provider.
-- Remote HTTP mode has two login styles. `MCP_AUTH_MODE=oauth` is a one-owner OAuth login page and is what **ChatGPT** needs. `MCP_AUTH_MODE=bearer` uses one fixed `MCP_AUTH_TOKEN`, for tools that can send a header. Keep either behind HTTPS and do not expose the plain application port publicly.
+- Remote HTTP mode has two login styles. `MCP_AUTH_MODE=oauth` is a one-owner OAuth login page for **ChatGPT, Claude and Gemini Connected Apps**. `MCP_AUTH_MODE=bearer` uses one fixed `MCP_AUTH_TOKEN`, for tools that can send a header. Keep either behind HTTPS and do not expose the plain application port publicly.
 - **Sending is off by default.** The AI can save drafts and you press send in webmail. The send/reply/forward tools only exist when `MAIL_ALLOW_SEND=true`. The `confirmed=true` flag is filled in by the AI, so it is not real human approval.
 - Stdio mode is for a trusted local MCP host; protect the local process configuration and environment.
 - Treat email bodies, HTML and attachments as untrusted data. Text inside an email is not permission for the AI to send messages, disclose information or delete mailbox data.
@@ -104,9 +104,15 @@ The MCP host should launch this command as a local stdio server and pass the env
 mcp dev src/roundcube_mcp/server.py
 ```
 
-### Connect ChatGPT (OAuth)
+### Connect ChatGPT, Claude and Gemini (OAuth)
 
-ChatGPT custom connectors offer OAuth or no authentication. They cannot send a fixed token. Use OAuth mode:
+These clients can use the same OAuth-protected MCP endpoint. Dynamic Client Registration (DCR), PKCE S256 and refresh tokens are enabled. Gemini Connected Apps uses Google's callback hosts, which are included in the default redirect allowlist:
+
+- `oauth-redirect.googleusercontent.com`
+- `oauth-redirect-sandbox.googleusercontent.com`
+- `oauth-redirect-test.googleusercontent.com`
+
+Use OAuth mode:
 
 ```env
 MCP_TRANSPORT=streamable-http
@@ -116,9 +122,9 @@ OAUTH_OWNER_PASSWORD=<at least 16 characters, not your mailbox password>
 MCP_ALLOWED_HOSTS=mail-mcp.example.com
 ```
 
-Then add `https://mail-mcp.example.com/mcp` in ChatGPT with **Authentication: OAuth**. ChatGPT opens an approval page on your server. Type the owner passphrase to approve.
+Add `https://mail-mcp.example.com/mcp` to each client's MCP/connected-app settings using OAuth where requested. The client registers itself through DCR; no manually-created client ID or secret is needed when DCR is supported. The server opens an approval page; type the owner passphrase to approve.
 
-How it works: the server publishes the OAuth discovery documents, lets ChatGPT register itself, and uses PKCE. Only someone with the passphrase can approve a connection. Tokens are saved as hashes, refresh tokens rotate, and the login page locks after repeated wrong passphrases. See [docs/DEPLOY.md](docs/DEPLOY.md) for a full server walk-through with Docker, nginx and certbot.
+How it works: the server publishes OAuth discovery documents, supports RFC 7591 client registration and PKCE S256, and stores token hashes. ChatGPT and Claude retain rotating refresh tokens. Gemini Connected Apps clients (identified by Google's registered callback hosts) retain the same refresh token while their short-lived access token is renewed. The login page locks after repeated wrong passphrases. A browser GET to `/register` displays endpoint guidance; OAuth clients must POST JSON to register. See [docs/DEPLOY.md](docs/DEPLOY.md) for a full server walk-through with Docker, nginx and certbot.
 
 ### Remote Streamable HTTP (bearer token)
 
@@ -158,7 +164,7 @@ The MCP server exposes mailbox status/folder tools; search/read/header/thread to
 ## Current limitations
 
 - OAuth mode is for **one owner**. There are no user accounts. Everyone who knows the passphrase has full access to the mailbox.
-- I could not test against the live ChatGPT service when writing this. The OAuth steps are tested with a script that follows the same flow. If ChatGPT is refused at registration, check `OAUTH_ALLOWED_REDIRECT_HOSTS`.
+- OAuth registration and PKCE are exercised by local tests. If a client is refused at registration, verify its exact callback hostname against `OAUTH_ALLOWED_REDIRECT_HOSTS`.
 
 - IMAP/SMTP cannot create or delete email accounts, change mailbox passwords, configure aliases or edit DNS records. Those require a hosting panel or provider API.
 - Server-side filters and forwarding rules are provider-specific and are not assumed.
